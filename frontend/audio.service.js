@@ -4,8 +4,8 @@
  */
 angular
 .module('Cleep')
-.service('audioService', ['$q', '$rootScope', 'rpcService',
-function($q, $rootScope, rpcService) {
+.service('audioService', ['rpcService',
+function(rpcService) {
     var self = this;
 
     self.setVolumes = function(playback, capture) {
@@ -16,15 +16,12 @@ function($q, $rootScope, rpcService) {
         return rpcService.sendCommand('select_device', 'audio', {'driver_name':label}, 30.0);
     };
 
-    self.testPlaying = function()
-    {
+    self.testPlaying = function() {
         return rpcService.sendCommand('test_playing', 'audio');
     };
 
-    self.testRecording = function()
-    {
+    self.testRecording = function() {
         return rpcService.sendCommand('test_recording', 'audio', null, 10);
     };
 
 }]);
-

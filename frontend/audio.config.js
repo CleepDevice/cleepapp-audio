@@ -4,17 +4,22 @@
  */
 angular
 .module('Cleep')
-.directive('audioConfigComponent', ['$rootScope', 'toastService', 'audioService', 'cleepService',
-function($rootScope, toast, audioService, cleepService) {
+.directive('audioConfigComponent', ['toastService', 'audioService', 'cleepService',
+function(toast, audioService, cleepService) {
 
-    var audioController = function() {
+    var audioController = ['$scope', function($scope) {
         var self = this;
-        self.playbackDevices = [];
-        self.captureDevices = [];
         self.volumePlayback = 0;
         self.volumeCapture = 0;
         self.currentDevice = null;
         self.devices = [];
+
+        self.$onInit = function() {
+            cleepService.getModuleConfig('audio')
+                .then(function(config) {
+                    self.setConfig(config);
+                });
+        };
 
         /**
          * Set volumes
@@ -32,13 +37,14 @@ function($rootScope, toast, audioService, cleepService) {
         /**
          * Set device
          */
-        self.setDevice = function() {
-            if( !self.currentDevice ) {
+        self.setDevice = function(value) {
+            var driverName = value != null ? value : self.currentDevice;
+            if (!driverName) {
                 toast.info('Please select a device');
                 return;
             }
 
-            audioService.selectDevice(self.currentDevice.label)
+            audioService.selectDevice(driverName)
                 .then(function() {
                     toast.success('Audio device changed. Cleep will restart in few seconds');
                 })
@@ -71,27 +77,26 @@ function($rootScope, toast, audioService, cleepService) {
 
         // set internal members according to received config
         self.setConfig = function(config) {
-            self.playbackDevices = config.devices.playback;
-            self.captureDevices = config.devices.capture;
-            self.volumePlayback = config.volumes.playback;
-            self.volumeCapture = config.volumes.capture;
-
-            // search for current device in playback devices list
-            for (var i=0; i<self.playbackDevices.length; i++) {
-                if( self.playbackDevices[i].enabled === true ) {
-                    self.currentDevice = self.playbackDevices[i];
-                    break;
-                }
+            if (!config || !config.devices || !config.volumes) {
+                return;
             }
 
-            const devices = [];
-            for (const device of config.devices.playback) {
-                const installed = !device.installed ? ' (driver not installed)' : '';
+            self.volumePlayback = config.volumes.playback;
+            self.volumeCapture = config.volumes.capture;
+            self.currentDevice = null;
+
+            var devices = [];
+            for (var i = 0; i < config.devices.playback.length; i++) {
+                var device = config.devices.playback[i];
+                var installed = !device.installed ? ' (driver not installed)' : '';
                 devices.push({
                     label: device.label + installed,
-                    value: device,
+                    value: device.label,
                     disabled: !device.installed,
                 });
+                if (device.enabled === true) {
+                    self.currentDevice = device.label;
+                }
             }
             self.devices = devices;
         };
@@ -99,14 +104,14 @@ function($rootScope, toast, audioService, cleepService) {
         /**
          * Watch for config changes
          */
-        $rootScope.$watchCollection(function() {
-            return cleepService.modules['audio'];
-        }, function(newConfig, oldConfig) {
-            if( newConfig ) {
-                self.setConfig(newConfig.config);
+        $scope.$watch(function() {
+            return cleepService.modules['audio'] && cleepService.modules['audio'].config;
+        }, function(newConfig) {
+            if (newConfig) {
+                self.setConfig(newConfig);
             }
-        });
-    };
+        }, true);
+    }];
 
     return {
         templateUrl: 'audio.config.html',

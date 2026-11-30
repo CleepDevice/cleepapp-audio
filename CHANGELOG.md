@@ -4,9 +4,17 @@
 
 ### Fixed
 - Repair unit test after security hardening
+- Allow `None` volumes in `set_volumes` (playback-only devices no longer fail validation)
+- Skip ALSA volume update when playback is `None` in bcm2835/USB drivers
+- Harden `select_device` restore when enabling the new driver fails
+- Fix typo in select-device error message
 
 ### Changed
 - Call `raspberry_pi_infos()` once during `_configure` (was probed three times)
+- Frontend: align `config-select` with primitive driver-name values and modern init/watch patterns
+- USB driver: drop PulseAudio install; manage `snd-usb-audio` via CleepAudio blacklist
+- USB driver: use AudioDriver.refresh_card_name() on enable/config (USB hotplug)
+- USB driver: broader USB/UAC card detection and more resilient volume control/pattern selection
 
 ## [2.2.0] - 2024-09-30
 

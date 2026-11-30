@@ -267,6 +267,19 @@ class TestBcm2835AudioDriver(unittest.TestCase):
 
         vols = self.driver.set_volumes(playback=12, capture=34)
         self.assertEqual(vols, {"playback": 99, "capture": None})
+        mock_alsa.set_volume.assert_called()
+        self.assertFalse(mock_alsa.get_volume.called)
+
+    def test_set_volumes_skip_none_playback(self):
+        self.init_session()
+        mock_alsa = Mock()
+        mock_alsa.get_volume.return_value = 42
+        self.driver.alsa = mock_alsa
+
+        vols = self.driver.set_volumes(playback=None, capture=None)
+        self.assertEqual(vols, {"playback": 42, "capture": None})
+        self.assertFalse(mock_alsa.set_volume.called)
+        mock_alsa.get_volume.assert_called()
 
     def test_require_reboot(self):
         self.init_session()

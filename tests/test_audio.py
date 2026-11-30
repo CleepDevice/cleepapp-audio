@@ -251,6 +251,41 @@ class TestAudio(unittest.TestCase):
         with self.assertRaises(CommandError) as cm:
             self.module.select_device("dummydriver")
         self.assertEqual(str(cm.exception), "Unable to enable selected device")
+        old_driver.enable.assert_called()
+        self.assertFalse(self.module._set_config_field.called)
+
+    @patch("backend.audio.Tools")
+    def test_select_device_fallback_restore_failed(self, mock_tools):
+        mock_tools.raspberry_pi_infos.return_value = {"audio": True}
+        old_driver = Mock()
+        old_driver.is_installed.return_value = True
+        old_driver.disable.return_value = True
+        old_driver.enable.return_value = False
+        old_driver.is_card_enabled.return_value = False
+        new_driver = Mock()
+        attrs = {"name": "dummydriver"}
+        new_driver.configure_mock(**attrs)
+        new_driver.is_installed.return_value = True
+        new_driver.enable.return_value = False
+        new_driver.is_card_enabled.return_value = False
+        drivers_mock = Mock()
+        drivers_mock.get_driver.side_effect = [old_driver, old_driver, new_driver]
+        self.init_session(
+            bootstrap={
+                "drivers": drivers_mock,
+            }
+        )
+        self.module._get_config_field = Mock(return_value="selecteddriver")
+        self.module._set_config_field = Mock()
+
+        with self.assertRaises(CommandError) as cm:
+            self.module.select_device("dummydriver")
+        self.assertEqual(
+            str(cm.exception),
+            "Unable to enable selected device and failed to restore previous one",
+        )
+        old_driver.enable.assert_called()
+        self.assertFalse(self.module._set_config_field.called)
 
     def test_select_device_invalid_parameters(self):
         self.init_session()
@@ -318,7 +353,7 @@ class TestAudio(unittest.TestCase):
             self.module.select_device("dummydriver")
         self.assertEqual(
             str(cm.exception),
-            "Can't selected device because its driver seems not to be installed",
+            "Can't select device because its driver seems not to be installed",
         )
 
     @patch("backend.audio.Tools")
@@ -351,6 +386,7 @@ class TestAudio(unittest.TestCase):
     def test_set_volumes(self):
         driver = Mock()
         driver.is_installed.return_value = True
+        driver.get_volumes.return_value = {"playback": 12, "capture": 34}
         drivers_mock = Mock()
         drivers_mock.get_driver.return_value = driver
         self.init_session(
@@ -360,29 +396,35 @@ class TestAudio(unittest.TestCase):
         )
         self.module._get_config_field = Mock(return_value="dummydriver")
 
-        self.module.set_volumes(12, 34)
+        volumes = self.module.set_volumes(12, 34)
 
         driver.set_volumes.assert_called_with(12, 34)
+        self.assertEqual(volumes, {"playback": 12, "capture": 34})
 
-    @patch("backend.audio.Tools")
-    def test_set_volumes_invalid_parameters(self, mock_tools):
-        mock_tools.raspberry_pi_infos.return_value = {"audio": True}
-        old_driver = Mock()
-        old_driver.is_installed.return_value = True
-        old_driver.disable.return_value = True
+    def test_set_volumes_allows_none(self):
+        driver = Mock()
+        driver.is_installed.return_value = True
+        driver.get_volumes.return_value = {"playback": 50, "capture": None}
         drivers_mock = Mock()
-        drivers_mock.get_driver.return_value = old_driver
+        drivers_mock.get_driver.return_value = driver
         self.init_session(
             bootstrap={
                 "drivers": drivers_mock,
             }
         )
-        self.module._get_config_field = Mock(return_value="selecteddriver")
+        self.module._get_config_field = Mock(return_value="dummydriver")
+
+        volumes = self.module.set_volumes(50, None)
+
+        driver.set_volumes.assert_called_with(50, None)
+        self.assertEqual(volumes, {"playback": 50, "capture": None})
+
+        volumes = self.module.set_volumes(None, None)
+        driver.set_volumes.assert_called_with(None, None)
+
+    def test_set_volumes_invalid_parameters(self):
         self.init_session()
 
-        with self.assertRaises(MissingParameter) as cm:
-            self.module.set_volumes(None, 12)
-        self.assertEqual(str(cm.exception), 'Parameter "volume" is missing')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.set_volumes(12, "12")
         self.assertEqual(str(cm.exception), 'Parameter "capture" must be of type "int"')

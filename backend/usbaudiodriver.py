@@ -4,19 +4,37 @@
 import re
 from cleep.libs.configs.etcasoundconf import EtcAsoundConf
 from cleep.libs.drivers.audiodriver import AudioDriver
-from cleep.libs.internals.console import Console
-from cleep.libs.configs.configtxt import ConfigTxt
 
 
 class UsbAudioDriver(AudioDriver):
     """
-    Audio driver for USB audio devices
+    Audio driver for USB audio devices (ALSA / snd-usb-audio).
 
-    Tested hardare:
+    Tested hardware:
      * Mini external USB stereo speaker: https://thepihut.com/collections/raspberry-pi-usb-audio/products/mini-external-usb-stereo-speaker
     """
 
-    VOLUME_PATTERN = ("Mono", r"\[(\d*)%\]")
+    KERNEL_MODULE = "snd-usb-audio"
+
+    # Match USB / UAC descriptors in ALSA card/device names
+    USB_DESC_PATTERN = re.compile(r"usb|uac", re.IGNORECASE)
+
+    # Prefer volume-like simple controls when several exist
+    PREFERRED_VOLUME_CONTROLS = (
+        "Speaker",
+        "Headphone",
+        "PCM",
+        "Master",
+        "Playback",
+    )
+
+    # amixer channel key + percent regex (Mono first, then common stereo labels)
+    VOLUME_PATTERNS = (
+        ("Mono", r"\[(\d*)%\]"),
+        ("Front Left", r"\[(\d*)%\]"),
+        ("Front Right", r"\[(\d*)%\]"),
+        ("Playback", r"\[(\d*)%\]"),
+    )
 
     def __init__(self):
         """
@@ -25,18 +43,14 @@ class UsbAudioDriver(AudioDriver):
         AudioDriver.__init__(self, "USB audio device")
 
         self.asoundconf = None
-        self.configtxt = None
-        self.console = None
         self.volume_control = ""
-        self.volume_control_numid = None
+        self._volume_pattern = None
 
     def _on_audio_registered(self):
         """
         Audio driver registered
         """
         self.asoundconf = EtcAsoundConf(self.cleep_filesystem)
-        self.configtxt = ConfigTxt(self.cleep_filesystem)
-        self.console = Console()
 
     def _get_card_name(self, devices_names):
         """
@@ -45,12 +59,25 @@ class UsbAudioDriver(AudioDriver):
         Returns:
             string: card name or None if card not found
         """
-        pattern = re.compile("usb", re.IGNORECASE)
         for device_name in devices_names:
-            if pattern.match(device_name["device_desc"]):
-                return device_name["card_name"]
+            haystacks = (
+                device_name.get("device_desc") or "",
+                device_name.get("card_desc") or "",
+                device_name.get("device_name") or "",
+                device_name.get("card_name") or "",
+            )
+            for haystack in haystacks:
+                if self.USB_DESC_PATTERN.search(haystack):
+                    return device_name["card_name"]
 
         return None
+
+    def get_device_infos(self):
+        """
+        Returns infos about device associated to driver (refreshes USB card first)
+        """
+        self.refresh_card_name()
+        return AudioDriver.get_device_infos(self)
 
     def get_card_capabilities(self):
         """
@@ -64,29 +91,25 @@ class UsbAudioDriver(AudioDriver):
                     bool: capture capability
                 )
         """
+        # Scope: playback USB speakers (tested hardware). Capture not advertised.
         return (True, False)
 
     def _install(self, params=None):
         """
         Install driver
 
+        Ensures the USB audio kernel module is allowed (not blacklisted) and
+        clears a stale asound.conf. No userspace sound server is required:
+        Cleep talks to the device through ALSA.
+
         Args:
             params (dict): additional parameters
         """
-        # as the default driver and just in case, delete existing config
         self.asoundconf.delete()
 
-        # install pulseaudio debian package
-        resp = self.console.command(
-            "apt update -qq && apt install -q --yes pulseaudio", timeout=300
-        )
-        if resp["returncode"] != 0:
-            self.logger.error("Unable to install USB audio: %s", resp)
-            return False
-
-        # installing native audio device consists of enabling dtparam audio in /boot/config.txt
-        if not self.configtxt.enable_audio():
-            raise Exception("Error enabling USB audio")
+        if self._cleep_audio.is_module_blacklisted(self.KERNEL_MODULE):
+            if not self._cleep_audio.unblacklist_module(self.KERNEL_MODULE):
+                raise Exception("Unable to unblacklist USB audio kernel module")
 
         return True
 
@@ -94,13 +117,17 @@ class UsbAudioDriver(AudioDriver):
         """
         Uninstall driver
 
+        Clears asound.conf and blacklists snd-usb-audio so the driver can be
+        re-installed from the system UI like other Cleep drivers.
+
         Args:
             params (dict): additional parameters
         """
-        resp = self.console.command("apt purge --q --yes pulseaudio")
-        if resp["returncode"] != 0:
-            self.logger.error("Unable to uninstall USB audio: %s", resp)
-            raise Exception("Unable to uninstall USB audio")
+        if not self.asoundconf.delete():
+            raise Exception("Unable to delete asound.conf while uninstalling USB audio")
+
+        if not self._cleep_audio.blacklist_module(self.KERNEL_MODULE):
+            raise Exception("Unable to blacklist USB audio kernel module")
 
         return True
 
@@ -109,16 +136,15 @@ class UsbAudioDriver(AudioDriver):
         Is driver installed
 
         Returns:
-            bool: True if driver is installed
+            bool: True if USB audio kernel module is not blacklisted
         """
-        resp = self.console.command("dpkg -s pulseaudio")
-        return resp["returncode"] == 0
+        return not self._cleep_audio.is_module_blacklisted(self.KERNEL_MODULE)
 
     def enable(self, params=None):
         """
         Enable driver
         """
-        if not self.get_card_name():
+        if not self.refresh_card_name():
             self.logger.error(
                 "No USB audio found. Please connect device before enabling it"
             )
@@ -172,6 +198,7 @@ class UsbAudioDriver(AudioDriver):
         Returns:
             bool: True if driver enabled
         """
+        self.refresh_card_name()
         card = self.is_card_enabled()
         asound = self.asoundconf.exists()
 
@@ -181,12 +208,43 @@ class UsbAudioDriver(AudioDriver):
         """
         Set controls to control volumes
         """
-        # search for appropriate volume control
         controls = self.alsa.get_simple_controls()
-        self.volume_control = controls[0] if len(controls) > 0 else ""
+        self.volume_control = ""
+        self._volume_pattern = None
 
-        # get volume control numid
-        self.volume_control_numid = self.get_control_numid("Volume")
+        for preferred in self.PREFERRED_VOLUME_CONTROLS:
+            for control in controls:
+                if preferred.lower() in control.lower():
+                    self.volume_control = control
+                    break
+            if self.volume_control:
+                break
+
+        if not self.volume_control and controls:
+            self.volume_control = controls[0]
+
+    def _resolve_volume_pattern(self):
+        """
+        Pick an amixer channel pattern that yields a volume for the current control.
+
+        Returns:
+            tuple: (channel_label, percent_regex) or None if no control configured
+        """
+        if not self.volume_control:
+            return None
+
+        if self._volume_pattern is not None:
+            return self._volume_pattern
+
+        for pattern in self.VOLUME_PATTERNS:
+            volume = self.alsa.get_volume(self.volume_control, pattern)
+            if volume is not None:
+                self._volume_pattern = pattern
+                return pattern
+
+        # Fallback: keep first pattern so callers still attempt a set/get
+        self._volume_pattern = self.VOLUME_PATTERNS[0]
+        return self._volume_pattern
 
     def get_volumes(self):
         """
@@ -201,8 +259,13 @@ class UsbAudioDriver(AudioDriver):
                 }
 
         """
+        pattern = self._resolve_volume_pattern()
+        playback = None
+        if self.volume_control and pattern:
+            playback = self.alsa.get_volume(self.volume_control, pattern)
+
         return {
-            "playback": self.alsa.get_volume(self.volume_control, self.VOLUME_PATTERN),
+            "playback": playback,
             "capture": None,
         }
 
@@ -223,10 +286,18 @@ class UsbAudioDriver(AudioDriver):
                 }
 
         """
+        pattern = self._resolve_volume_pattern()
+        playback_volume = None
+        if self.volume_control and pattern:
+            if playback is not None:
+                playback_volume = self.alsa.set_volume(
+                    self.volume_control, pattern, playback
+                )
+            else:
+                playback_volume = self.alsa.get_volume(self.volume_control, pattern)
+
         return {
-            "playback": self.alsa.set_volume(
-                self.volume_control, self.VOLUME_PATTERN, playback
-            ),
+            "playback": playback_volume,
             "capture": None,
         }
 
@@ -237,4 +308,7 @@ class UsbAudioDriver(AudioDriver):
         Returns:
             bool: True if reboot required
         """
+        # Blacklist/unblacklist of snd-usb-audio typically needs a reboot/replug
+        # to take effect when hardware is already present; keep False to match
+        # previous behaviour and avoid forcing reboot on every toggle.
         return False

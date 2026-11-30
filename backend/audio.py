@@ -6,7 +6,6 @@ import os
 from cleep.core import CleepResources
 from cleep.exception import CommandError, InvalidParameter
 from cleep.libs.commands.alsa import Alsa
-from cleep.libs.configs.etcasoundconf import EtcAsoundConf
 from cleep.libs.drivers.driver import Driver
 import cleep.libs.internals.tools as Tools
 from .bcm2835audiodriver import Bcm2835AudioDriver
@@ -62,7 +61,6 @@ class Audio(CleepResources):
 
         # members
         self.alsa = Alsa(self.cleep_filesystem)
-        self.asoundconf = EtcAsoundConf(self.cleep_filesystem)
         self.bcm2835_driver = Bcm2835AudioDriver()
         self.usb_driver = UsbAudioDriver()
 
@@ -222,7 +220,7 @@ class Audio(CleepResources):
             raise InvalidParameter("Specified driver does not exist")
         if not new_driver.is_installed():
             raise InvalidParameter(
-                "Can't selected device because its driver seems not to be installed"
+                "Can't select device because its driver seems not to be installed"
             )
 
         # disable old driver
@@ -243,7 +241,14 @@ class Audio(CleepResources):
                 "Unable to enable selected driver. Revert re-enabling previous driver"
             )
             if old_driver:
-                old_driver.enable()
+                restored = old_driver.enable()
+                if not restored or not old_driver.is_card_enabled():
+                    self.logger.error(
+                        "Unable to restore previous audio driver after failed switch"
+                    )
+                    raise CommandError(
+                        "Unable to enable selected device and failed to restore previous one"
+                    )
             raise CommandError("Unable to enable selected device")
 
         # everything is fine, save new driver
@@ -257,8 +262,8 @@ class Audio(CleepResources):
         Update volume
 
         Args:
-            playback (int): playback volume percentage
-            capture (int): capture volume percentage
+            playback (int): playback volume percentage (None to keep current)
+            capture (int): capture volume percentage (None to keep current)
 
         Returns:
             dict: current volume::
@@ -273,19 +278,19 @@ class Audio(CleepResources):
         """
         self._check_parameters(
             [
-                {"name": "playback", "type": int, "value": playback, "none": True},
                 {
                     "name": "playback",
                     "type": int,
                     "value": playback,
+                    "none": True,
                     "validator": lambda val: 0 <= val <= 100,
                     "message": 'Parameter "playback" must be 0<=playback<=100',
                 },
-                {"name": "capture", "type": int, "value": capture, "none": True},
                 {
                     "name": "capture",
                     "type": int,
                     "value": capture,
+                    "none": True,
                     "validator": lambda val: 0 <= val <= 100,
                     "message": 'Parameter "capture" must be 0<=capture<=100',
                 },

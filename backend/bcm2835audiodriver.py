@@ -143,7 +143,7 @@ class Bcm2835AudioDriver(AudioDriver):
             )
             return False
 
-        # configure default output to "auto" in alsa (0=auto, 1=headphone jack, 2=HDMI) if necessary
+        # configure default output to headphone jack in alsa (0=auto, 1=jack, 2=HDMI) if necessary
         route_control_numid = self.get_control_numid("Route")
         self.logger.trace("route_control_numid=%s", route_control_numid)
         if route_control_numid is not None:
@@ -230,10 +230,18 @@ class Bcm2835AudioDriver(AudioDriver):
                 }
 
         """
-        return {
-            "playback": self.alsa.set_volume(
+        playback_volume = None
+        if playback is not None:
+            playback_volume = self.alsa.set_volume(
                 self.volume_control, self.VOLUME_PATTERN, playback
-            ),
+            )
+        else:
+            playback_volume = self.alsa.get_volume(
+                self.volume_control, self.VOLUME_PATTERN
+            )
+
+        return {
+            "playback": playback_volume,
             "capture": None,
         }
 

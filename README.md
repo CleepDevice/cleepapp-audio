@@ -14,7 +14,7 @@ This application installs following audio drivers:
 
 This module allows user to:
 * select audio device
-* configure playback and capture (when available) volumes
-* test device audio playing default sound
-* test audio recording
+* configure playback volume (and capture volume when the selected driver supports it)
+* test device audio by playing a default sound
+* test audio recording when capture is available
 

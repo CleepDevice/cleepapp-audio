@@ -1,13 +1,15 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
-import time
 import os
+import time
+
+import cleep.libs.internals.tools as Tools
 from cleep.core import CleepResources
 from cleep.exception import CommandError, InvalidParameter
 from cleep.libs.commands.alsa import Alsa
 from cleep.libs.drivers.driver import Driver
-import cleep.libs.internals.tools as Tools
+
 from .bcm2835audiodriver import Bcm2835AudioDriver
 from .usbaudiodriver import UsbAudioDriver
 
@@ -21,13 +23,11 @@ class Audio(CleepResources):
 
     MODULE_NAME = "audio"
     MODULE_AUTHOR = "Cleep"
-    MODULE_VERSION = "2.2.1"
+    MODULE_VERSION = "2.3.0"
     MODULE_CATEGORY = "APPLICATION"
     MODULE_DEPS = []
     MODULE_DESCRIPTION = "Configure audio on your device"
-    MODULE_LONGDESCRIPTION = (
-        "Application that helps you to configure audio on your device"
-    )
+    MODULE_LONGDESCRIPTION = "Application that helps you to configure audio on your device"
     MODULE_TAGS = ["audio", "sound"]
     MODULE_URLINFO = "https://github.com/CleepDevice/cleepapp-audio"
     MODULE_URLHELP = "https://github.com/CleepDevice/cleepapp-audio/wiki"
@@ -102,22 +102,16 @@ class Audio(CleepResources):
 
         # fallback to default driver if necessary (and possible)
         if not driver and board_audio:
-            self.logger.warning(
-                "Configured audio driver is not loaded, fallback to default one."
-            )
+            self.logger.warning("Configured audio driver is not loaded, fallback to default one.")
             self._set_config_field("driver", self.bcm2835_driver.name)
-            driver = self.drivers.get_driver(
-                Driver.DRIVER_AUDIO, self.bcm2835_driver.name
-            )
+            driver = self.drivers.get_driver(Driver.DRIVER_AUDIO, self.bcm2835_driver.name)
 
         # enable driver if possible (readiness for apps that need audio after join)
         if not driver:
             self.logger.info("No audio driver found while it should be")
             return
         if not driver.is_installed():
-            self.logger.error(
-                "Unable to enable soundcard because it is not properly installed. Please reinstall it."
-            )
+            self.logger.error("Unable to enable soundcard because it is not properly installed. Please reinstall it.")
         elif not driver.is_enabled():
             self.logger.info('Enabling audio driver "%s"', driver.name)
             if not driver.enable():
@@ -181,16 +175,14 @@ class Audio(CleepResources):
 
     def select_device(self, driver_name):
         """
-        Select audio device
+        Select audio device and restart Cleep to reset audio context.
 
         Args:
             driver_name (string): driver name
 
-        Returns:
-            bool: True if device saved successfully
-
         Raises:
             InvalidParameter: if parameter is invalid
+            CommandError: if driver switch fails
         """
         # check params
         self._check_parameters(
@@ -200,8 +192,7 @@ class Audio(CleepResources):
                     "name": "driver_name",
                     "type": str,
                     "value": driver_name,
-                    "validator": lambda val: driver_name
-                    != self._get_config_field("driver"),
+                    "validator": lambda val: driver_name != self._get_config_field("driver"),
                     "message": f'Device "{driver_name}" is already selected',
                 },
             ]
@@ -210,26 +201,20 @@ class Audio(CleepResources):
         # get drivers
         selected_driver_name = self._get_config_field("driver")
         old_driver = (
-            self.drivers.get_driver(Driver.DRIVER_AUDIO, selected_driver_name)
-            if selected_driver_name is not None
-            else None
+            self.drivers.get_driver(Driver.DRIVER_AUDIO, selected_driver_name) if selected_driver_name is not None else None
         )
         new_driver = self.drivers.get_driver(Driver.DRIVER_AUDIO, driver_name)
 
         if not new_driver:
             raise InvalidParameter("Specified driver does not exist")
         if not new_driver.is_installed():
-            raise InvalidParameter(
-                "Can't select device because its driver seems not to be installed"
-            )
+            raise InvalidParameter("Can't select device because its driver seems not to be installed")
 
         # disable old driver
         self.logger.info('Using audio driver "%s"', new_driver.name)
         if old_driver and old_driver.is_installed():
             disabled = old_driver.disable()
-            self.logger.debug(
-                'Disable previous driver "%s": %s', old_driver.name, disabled
-            )
+            self.logger.debug('Disable previous driver "%s": %s', old_driver.name, disabled)
             if not disabled:
                 raise CommandError("Unable to disable current driver")
 
@@ -237,18 +222,12 @@ class Audio(CleepResources):
         self.logger.debug('Enable new driver "%s"', new_driver.name)
         driver_enabled = new_driver.enable()
         if not driver_enabled or not new_driver.is_card_enabled():
-            self.logger.info(
-                "Unable to enable selected driver. Revert re-enabling previous driver"
-            )
+            self.logger.info("Unable to enable selected driver. Revert re-enabling previous driver")
             if old_driver:
                 restored = old_driver.enable()
                 if not restored or not old_driver.is_card_enabled():
-                    self.logger.error(
-                        "Unable to restore previous audio driver after failed switch"
-                    )
-                    raise CommandError(
-                        "Unable to enable selected device and failed to restore previous one"
-                    )
+                    self.logger.error("Unable to restore previous audio driver after failed switch")
+                    raise CommandError("Unable to enable selected device and failed to restore previous one")
             raise CommandError("Unable to enable selected device")
 
         # everything is fine, save new driver
@@ -297,9 +276,7 @@ class Audio(CleepResources):
             ]
         )
 
-        self.logger.info(
-            "Set volumes to: playback[%s%%] capture[%s%%]", playback, capture
-        )
+        self.logger.info("Set volumes to: playback[%s%%] capture[%s%%]", playback, capture)
 
         selected_driver_name = self._get_config_field("driver")
         volumes = {
@@ -332,13 +309,12 @@ class Audio(CleepResources):
 
     def test_recording(self):
         """
-        Record sound during few seconds and play it
-        """
-        # request capture resource (non blocking)
-        self._need_resource("audio.capture")
+        Request capture resource to record a few seconds then play it back.
 
-        # pause to simulate 5 seconds recording
-        time.sleep(5.0)
+        Recording/playback runs asynchronously in ``_resource_acquired`` once
+        the resource is granted; this command only starts the request.
+        """
+        self._need_resource("audio.capture")
 
     def _resource_acquired(self, resource_name):
         """

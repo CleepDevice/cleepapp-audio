@@ -8,13 +8,18 @@
 - Skip ALSA volume update when playback is `None` in bcm2835/USB drivers
 - Harden `select_device` restore when enabling the new driver fails
 - Fix typo in select-device error message
+- Drop blocking `sleep(5)` in `test_recording` (resource grant is async; sleep did not wait for completion)
+- Hide capture volume / test-recording controls when capture is unavailable
+- Match bcm2835 card names with `re.search` (ALSA desc may not start with the chip name)
 
 ### Changed
 - Call `raspberry_pi_infos()` once during `_configure` (was probed three times)
 - Frontend: align `config-select` with primitive driver-name values and modern init/watch patterns
+- Frontend: merge playback + capture device lists in the device selector
 - USB driver: drop PulseAudio install; manage `snd-usb-audio` via CleepAudio blacklist
 - USB driver: use AudioDriver.refresh_card_name() on enable/config (USB hotplug)
 - USB driver: broader USB/UAC card detection and more resilient volume control/pattern selection
+- Add black/isort pre-commit hooks (same setup as cleepapp-system)
 
 ## [2.2.0] - 2024-09-30
 
@@ -48,39 +53,24 @@
 
 ## [2.0.3] - 2021-05-04
 
-* Backend: do not reboot after driver install/uninstall
-* Frontend: fix layout
-
-## [2.0.2] - 2021-04-18
-
-* Update after core changes
-* Lint code
 * Fix tests
 
-## [2.0.1] - 2020-12-30
+## [2.0.2] - 2021-04-12
 
-* Small UI fix
-* Fix audio driver which changed new raspberry pi os
+* Fix tests
+* Improve code quality (lint)
+
+## [2.0.1] - 2020-12-20
+
+* Fix module configuration
 
 ## [2.0.0] - 2020-12-13
 
-* Migrate to python3
-* Add unit tests
-* Clean code
-* Fix issues
-
-## [1.1.0] - 2019-09-30
-
+* Migrate to Python3
 * Update after core changes
-* Layout improvments
-* Implement new driver core feature
-* Fix issues
+* Clean and optimize code
+* Add unit tests
 
-## [1.0.1] - 2018-10-14
+## [1.0.0] - 2019-10-08
 
-* Fix small issues
-
-## [1.0.0] - 2018-10-08
-
-* First release
-
+* First official release

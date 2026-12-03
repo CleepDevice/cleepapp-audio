@@ -2,12 +2,13 @@
 # -*- coding: utf-8 -*-
 
 import re
+
+import cleep.libs.internals.tools as Tools
 from cleep.libs.commands.alsa import Alsa
+from cleep.libs.configs.configtxt import ConfigTxt
 from cleep.libs.configs.etcasoundconf import EtcAsoundConf
 from cleep.libs.drivers.audiodriver import AudioDriver
 from cleep.libs.internals.console import Console
-from cleep.libs.configs.configtxt import ConfigTxt
-import cleep.libs.internals.tools as Tools
 
 
 class Bcm2835AudioDriver(AudioDriver):
@@ -55,7 +56,7 @@ class Bcm2835AudioDriver(AudioDriver):
         """
         pattern = re.compile("bcm2835", re.IGNORECASE)
         for device_name in devices_names:
-            if pattern.match(device_name["device_desc"]):
+            if pattern.search(device_name["device_desc"]):
                 return device_name["card_name"]
 
         return None
@@ -129,13 +130,9 @@ class Bcm2835AudioDriver(AudioDriver):
         card_infos = self.get_cardid_deviceid()
         self.logger.trace("card_infos=%s", str(card_infos))
         if card_infos[0] is None:
-            self.logger.error(
-                'Unable to get alsa infos for card "%s"', self.get_card_name()
-            )
+            self.logger.error('Unable to get alsa infos for card "%s"', self.get_card_name())
             return False
-        self.logger.debug(
-            'Write to /etc/asound.conf values "%s:%s"', card_infos[0], card_infos[1]
-        )
+        self.logger.debug('Write to /etc/asound.conf values "%s:%s"', card_infos[0], card_infos[1])
         if not self.asoundconf.save_default_file(card_infos[0], card_infos[1]):
             self.logger.error(
                 'Unable to create /etc/asound.conf for soundcard "%s"',
@@ -147,9 +144,7 @@ class Bcm2835AudioDriver(AudioDriver):
         route_control_numid = self.get_control_numid("Route")
         self.logger.trace("route_control_numid=%s", route_control_numid)
         if route_control_numid is not None:
-            if not self.alsa.amixer_control(
-                Alsa.CSET, route_control_numid, self.AMIXER_JACK
-            ):
+            if not self.alsa.amixer_control(Alsa.CSET, route_control_numid, self.AMIXER_JACK):
                 self.logger.error("Error executing amixer command")
                 return False
 
@@ -232,13 +227,9 @@ class Bcm2835AudioDriver(AudioDriver):
         """
         playback_volume = None
         if playback is not None:
-            playback_volume = self.alsa.set_volume(
-                self.volume_control, self.VOLUME_PATTERN, playback
-            )
+            playback_volume = self.alsa.set_volume(self.volume_control, self.VOLUME_PATTERN, playback)
         else:
-            playback_volume = self.alsa.get_volume(
-                self.volume_control, self.VOLUME_PATTERN
-            )
+            playback_volume = self.alsa.get_volume(self.volume_control, self.VOLUME_PATTERN)
 
         return {
             "playback": playback_volume,

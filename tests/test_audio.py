@@ -1,20 +1,20 @@
-from cleep.libs.tests import session, lib
-import unittest
 import logging
+import os
+import time
+import unittest
+from unittest.mock import MagicMock, Mock, patch
+
+from cleep.exception import (
+    CommandError,
+    InvalidParameter,
+    MissingParameter,
+)
+from cleep.libs.tests import lib, session
+from cleep.libs.tests.common import get_log_level
 
 from backend.audio import Audio
 from backend.bcm2835audiodriver import Bcm2835AudioDriver
 from backend.usbaudiodriver import UsbAudioDriver
-from cleep.exception import (
-    InvalidParameter,
-    MissingParameter,
-    CommandError,
-    Unauthorized,
-)
-from cleep.libs.tests.common import get_log_level
-import os
-import time
-from unittest.mock import Mock, MagicMock, patch
 
 LOG_LEVEL = get_log_level()
 
@@ -24,7 +24,7 @@ class TestAudio(unittest.TestCase):
         self.session = session.TestSession(self)
         logging.basicConfig(
             level=LOG_LEVEL,
-            format=u"%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
+            format="%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
         )
 
     def tearDown(self):
@@ -131,9 +131,7 @@ class TestAudio(unittest.TestCase):
         self.assertTrue("playback" in conf["volumes"])
         self.assertTrue("capture" in conf["volumes"])
 
-        self.assertEqual(
-            conf["devices"]["playback"][0]["label"], "Raspberry pi soundcard"
-        )
+        self.assertEqual(conf["devices"]["playback"][0]["label"], "Raspberry pi soundcard")
         self.assertEqual(conf["devices"]["playback"][0]["name"], "bcm2835")
         self.assertEqual(conf["devices"]["playback"][0]["enabled"], True)
         self.assertEqual(conf["devices"]["playback"][0]["installed"], True)
@@ -295,9 +293,7 @@ class TestAudio(unittest.TestCase):
         self.assertEqual(str(cm.exception), 'Parameter "driver_name" is missing')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.select_device("")
-        self.assertEqual(
-            str(cm.exception), 'Parameter "driver_name" is invalid (specified="")'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "driver_name" is invalid (specified="")')
 
     @patch("backend.audio.Tools")
     def test_select_device_unknown_new_driver(self, mock_tools):
@@ -430,14 +426,10 @@ class TestAudio(unittest.TestCase):
         self.assertEqual(str(cm.exception), 'Parameter "capture" must be of type "int"')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.set_volumes(-12, 12)
-        self.assertEqual(
-            str(cm.exception), 'Parameter "playback" must be 0<=playback<=100'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "playback" must be 0<=playback<=100')
         with self.assertRaises(InvalidParameter) as cm:
             self.module.set_volumes(12, 102)
-        self.assertEqual(
-            str(cm.exception), 'Parameter "capture" must be 0<=capture<=100'
-        )
+        self.assertEqual(str(cm.exception), 'Parameter "capture" must be 0<=capture<=100')
 
     def test_set_volumes_no_driver_selected(self):
         driver = Mock()

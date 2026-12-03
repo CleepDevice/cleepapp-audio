@@ -10,7 +10,7 @@ function(toast, audioService, cleepService) {
     var audioController = ['$scope', function($scope) {
         var self = this;
         self.volumePlayback = 0;
-        self.volumeCapture = 0;
+        self.volumeCapture = null;
         self.currentDevice = null;
         self.devices = [];
 
@@ -60,7 +60,7 @@ function(toast, audioService, cleepService) {
         self.testPlaying = function() {
             audioService.testPlaying()
                 .then(function() {
-                    toast.success('You should have heard a sound');
+                    toast.success('You should hear a sound shortly');
                 });
         };
 
@@ -68,11 +68,34 @@ function(toast, audioService, cleepService) {
          * Record voice and play it
          */
         self.testRecording = function() {
-            toast.loading('Recording 5 seconds...');
+            toast.loading('Starting recording...');
             audioService.testRecording()
                 .then(function() {
-                    toast.success('You will hear your record');
+                    toast.success('Recording started — playback will follow when done');
                 });
+        };
+
+        /**
+         * Build unique device options from playback + capture lists
+         */
+        self._collectDevices = function(configDevices) {
+            const byLabel = {};
+            const lists = [
+                ...(configDevices.playback || []),
+                ...(configDevices.capture || []),
+            ];
+            for (const device of lists) {
+                const existing = byLabel[device.label];
+                if (!existing) {
+                    byLabel[device.label] = device;
+                    continue;
+                }
+                // prefer enabled/installed entry if duplicate across lists
+                if (device.enabled || (device.installed && !existing.installed)) {
+                    byLabel[device.label] = device;
+                }
+            }
+            return Object.values(byLabel).sort((a, b) => a.label.localeCompare(b.label));
         };
 
         // set internal members according to received config
@@ -86,8 +109,9 @@ function(toast, audioService, cleepService) {
             self.currentDevice = null;
 
             var devices = [];
-            for (var i = 0; i < config.devices.playback.length; i++) {
-                var device = config.devices.playback[i];
+            var deviceList = self._collectDevices(config.devices);
+            for (var i = 0; i < deviceList.length; i++) {
+                var device = deviceList[i];
                 var installed = !device.installed ? ' (driver not installed)' : '';
                 devices.push({
                     label: device.label + installed,

@@ -16,10 +16,11 @@
         cl-disabled="!$ctrl.currentDevice || $ctrl.volumePlayback===null"
     ></config-slider>
     <config-slider
+        ng-if="$ctrl.volumeCapture!==null"
         cl-title="Capture volume" cl-model="$ctrl.volumeCapture"
         cl-min="0" cl-max="100" cl-step="5"
         cl-click="$ctrl.setVolumes()"
-        cl-disabled="!$ctrl.currentDevice || $ctrl.volumeCapture===null"
+        cl-disabled="!$ctrl.currentDevice"
     ></config-slider>
 
     <config-section cl-title="Check configuration" cl-icon="check"></config-section>
@@ -29,10 +30,10 @@
         cl-btn-label="Test playing" cl-btn-icon="speaker"
     ></config-button>
     <config-button
+        ng-if="$ctrl.volumeCapture!==null"
         cl-title="Record sound during 5 seconds and play it to check recording configuration"
-        cl-click="$ctrl.testRecording()" cl-disabled="!$ctrl.currentDevice || $ctrl.volumeCapture===null"
+        cl-click="$ctrl.testRecording()" cl-disabled="!$ctrl.currentDevice"
         cl-btn-label="Test recording" cl-btn-icon="record-rec"
     ></config-button>
 
 </div>
-

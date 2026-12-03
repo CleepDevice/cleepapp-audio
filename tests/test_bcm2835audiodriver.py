@@ -1,18 +1,19 @@
-import unittest
 import logging
-
-from backend.bcm2835audiodriver import Bcm2835AudioDriver
-from cleep.exception import (
-    InvalidParameter,
-    MissingParameter,
-    CommandError,
-    Unauthorized,
-)
-from cleep.libs.tests import session, lib
-from cleep.libs.tests.common import get_log_level
 import os
 import time
-from unittest.mock import Mock, MagicMock, patch
+import unittest
+from unittest.mock import MagicMock, Mock, patch
+
+from cleep.exception import (
+    CommandError,
+    InvalidParameter,
+    MissingParameter,
+    Unauthorized,
+)
+from cleep.libs.tests import lib, session
+from cleep.libs.tests.common import get_log_level
+
+from backend.bcm2835audiodriver import Bcm2835AudioDriver
 
 LOG_LEVEL = get_log_level()
 
@@ -22,7 +23,7 @@ class TestBcm2835AudioDriver(unittest.TestCase):
         self.session = lib.TestLib()
         logging.basicConfig(
             level=LOG_LEVEL,
-            format=u"%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
+            format="%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
         )
 
     def tearDown(self):
@@ -50,6 +51,22 @@ class TestBcm2835AudioDriver(unittest.TestCase):
 
         self.assertEqual(result, "Headphones")
 
+    def test__get_card_name_embedded_in_desc(self):
+        self.driver = Bcm2835AudioDriver()
+        self.driver.cleep_filesystem = Mock()
+        devices_names = [
+            {
+                "card_name": "Headphones",
+                "card_desc": "Raspberry Pi bcm2835 Headphones",
+                "device_name": "Headphones",
+                "device_desc": "Raspberry Pi bcm2835 Headphones",
+            },
+        ]
+
+        result = self.driver._get_card_name(devices_names)
+
+        self.assertEqual(result, "Headphones")
+
     def test__get_card_name_card_not_found(self):
         self.driver = Bcm2835AudioDriver()
         self.driver.cleep_filesystem = Mock()
@@ -69,7 +86,7 @@ class TestBcm2835AudioDriver(unittest.TestCase):
     def test_get_card_capabilities(self):
         self.init_session()
 
-        (playback, capture) = self.driver.get_card_capabilities()
+        playback, capture = self.driver.get_card_capabilities()
 
         self.assertTrue(playback)
         self.assertFalse(capture)
@@ -87,9 +104,7 @@ class TestBcm2835AudioDriver(unittest.TestCase):
     @patch("backend.bcm2835audiodriver.Tools")
     @patch("backend.bcm2835audiodriver.ConfigTxt")
     @patch("backend.bcm2835audiodriver.EtcAsoundConf")
-    def test__install_enable_audio_failed(
-        self, mock_asound, mock_configtxt, mock_tools
-    ):
+    def test__install_enable_audio_failed(self, mock_asound, mock_configtxt, mock_tools):
         mock_tools.raspberry_pi_infos.return_value = {"audio": True}
         mock_configtxt.return_value.enable_audio.return_value = False
         self.init_session()

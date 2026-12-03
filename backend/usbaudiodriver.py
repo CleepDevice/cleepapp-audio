@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import re
+
 from cleep.libs.configs.etcasoundconf import EtcAsoundConf
 from cleep.libs.drivers.audiodriver import AudioDriver
 
@@ -145,9 +146,7 @@ class UsbAudioDriver(AudioDriver):
         Enable driver
         """
         if not self.refresh_card_name():
-            self.logger.error(
-                "No USB audio found. Please connect device before enabling it"
-            )
+            self.logger.error("No USB audio found. Please connect device before enabling it")
             return False
 
         # as the default driver and just in case, delete existing config
@@ -157,13 +156,9 @@ class UsbAudioDriver(AudioDriver):
         card_infos = self.get_cardid_deviceid()
         self.logger.debug("card_infos=%s", card_infos)
         if card_infos[0] is None:
-            self.logger.error(
-                'Unable to get alsa infos for card "%s"', self.get_card_name()
-            )
+            self.logger.error('Unable to get alsa infos for card "%s"', self.get_card_name())
             return False
-        self.logger.debug(
-            'Write to /etc/asound.conf values "%s:%s"', card_infos[0], card_infos[1]
-        )
+        self.logger.debug('Write to /etc/asound.conf values "%s:%s"', card_infos[0], card_infos[1])
         if not self.asoundconf.save_default_file(card_infos[0], card_infos[1]):
             self.logger.error(
                 'Unable to create /etc/asound.conf for soundcard "%s"',
@@ -290,9 +285,7 @@ class UsbAudioDriver(AudioDriver):
         playback_volume = None
         if self.volume_control and pattern:
             if playback is not None:
-                playback_volume = self.alsa.set_volume(
-                    self.volume_control, pattern, playback
-                )
+                playback_volume = self.alsa.set_volume(self.volume_control, pattern, playback)
             else:
                 playback_volume = self.alsa.get_volume(self.volume_control, pattern)
 

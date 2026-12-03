@@ -1,10 +1,11 @@
-import unittest
 import logging
+import unittest
+from unittest.mock import Mock, patch
 
-from backend.usbaudiodriver import UsbAudioDriver
 from cleep.libs.tests import lib
 from cleep.libs.tests.common import get_log_level
-from unittest.mock import Mock, patch
+
+from backend.usbaudiodriver import UsbAudioDriver
 
 LOG_LEVEL = get_log_level()
 
@@ -14,7 +15,7 @@ class TestUsbAudioDriver(unittest.TestCase):
         self.session = lib.TestLib()
         logging.basicConfig(
             level=LOG_LEVEL,
-            format=u"%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
+            format="%(asctime)s %(name)s:%(lineno)d %(levelname)s : %(message)s",
         )
 
     def tearDown(self):
@@ -98,7 +99,7 @@ class TestUsbAudioDriver(unittest.TestCase):
     def test_card_capabilities(self):
         self.init_session()
 
-        (playback, capture) = self.driver.get_card_capabilities()
+        playback, capture = self.driver.get_card_capabilities()
 
         self.assertTrue(playback)
         self.assertFalse(capture)
@@ -111,9 +112,7 @@ class TestUsbAudioDriver(unittest.TestCase):
         self.assertTrue(self.driver._install())
 
         mock_asound.return_value.delete.assert_called()
-        self.driver._cleep_audio.unblacklist_module.assert_called_with(
-            UsbAudioDriver.KERNEL_MODULE
-        )
+        self.driver._cleep_audio.unblacklist_module.assert_called_with(UsbAudioDriver.KERNEL_MODULE)
 
     @patch("backend.usbaudiodriver.EtcAsoundConf")
     def test__install_already_allowed(self, mock_asound):
@@ -132,9 +131,7 @@ class TestUsbAudioDriver(unittest.TestCase):
 
         with self.assertRaises(Exception) as cm:
             self.driver._install()
-        self.assertEqual(
-            str(cm.exception), "Unable to unblacklist USB audio kernel module"
-        )
+        self.assertEqual(str(cm.exception), "Unable to unblacklist USB audio kernel module")
 
     @patch("backend.usbaudiodriver.EtcAsoundConf")
     def test__uninstall(self, mock_asound):
@@ -144,9 +141,7 @@ class TestUsbAudioDriver(unittest.TestCase):
         self.assertTrue(self.driver._uninstall())
 
         mock_asound.return_value.delete.assert_called()
-        self.driver._cleep_audio.blacklist_module.assert_called_with(
-            UsbAudioDriver.KERNEL_MODULE
-        )
+        self.driver._cleep_audio.blacklist_module.assert_called_with(UsbAudioDriver.KERNEL_MODULE)
 
     @patch("backend.usbaudiodriver.EtcAsoundConf")
     def test__uninstall_asound_failed(self, mock_asound):
@@ -168,9 +163,7 @@ class TestUsbAudioDriver(unittest.TestCase):
 
         with self.assertRaises(Exception) as cm:
             self.driver._uninstall()
-        self.assertEqual(
-            str(cm.exception), "Unable to blacklist USB audio kernel module"
-        )
+        self.assertEqual(str(cm.exception), "Unable to blacklist USB audio kernel module")
 
     def test_is_installed(self):
         self.init_session()
@@ -197,9 +190,7 @@ class TestUsbAudioDriver(unittest.TestCase):
             }
         }
         # Use real matcher for this test
-        self.driver._get_card_name = UsbAudioDriver._get_card_name.__get__(
-            self.driver, UsbAudioDriver
-        )
+        self.driver._get_card_name = UsbAudioDriver._get_card_name.__get__(self.driver, UsbAudioDriver)
 
         result = self.driver.refresh_card_name()
 
@@ -227,9 +218,7 @@ class TestUsbAudioDriver(unittest.TestCase):
         result = self.driver.enable()
 
         self.assertFalse(result)
-        self.driver.logger.error.assert_called_with(
-            "No USB audio found. Please connect device before enabling it"
-        )
+        self.driver.logger.error.assert_called_with("No USB audio found. Please connect device before enabling it")
 
     def test_enable_invalid_cardid_deviceid(self):
         self.init_session()
@@ -352,9 +341,7 @@ class TestUsbAudioDriver(unittest.TestCase):
                 "capture": None,
             },
         )
-        self.driver.alsa.set_volume.assert_called_with(
-            "VOL_CTRL", UsbAudioDriver.VOLUME_PATTERNS[0], 12
-        )
+        self.driver.alsa.set_volume.assert_called_with("VOL_CTRL", UsbAudioDriver.VOLUME_PATTERNS[0], 12)
         self.assertFalse(self.driver.alsa.get_volume.called)
 
     def test_set_volumes_skip_none_playback(self):
@@ -374,9 +361,7 @@ class TestUsbAudioDriver(unittest.TestCase):
             },
         )
         self.assertFalse(self.driver.alsa.set_volume.called)
-        self.driver.alsa.get_volume.assert_called_with(
-            "VOL_CTRL", UsbAudioDriver.VOLUME_PATTERNS[0]
-        )
+        self.driver.alsa.get_volume.assert_called_with("VOL_CTRL", UsbAudioDriver.VOLUME_PATTERNS[0])
 
     def test_require_reboot(self):
         self.init_session()

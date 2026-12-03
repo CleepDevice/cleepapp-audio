@@ -21,7 +21,8 @@ function(rpcService) {
     };
 
     self.testRecording = function() {
-        return rpcService.sendCommand('test_recording', 'audio', null, 10);
+        // Command only requests the capture resource; record+play runs async after grant.
+        return rpcService.sendCommand('test_recording', 'audio');
     };
 
 }]);

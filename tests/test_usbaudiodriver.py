@@ -1,3 +1,4 @@
+# pylint: disable=protected-access
 import logging
 import unittest
 from unittest.mock import Mock, patch

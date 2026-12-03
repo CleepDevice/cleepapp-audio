@@ -78,7 +78,7 @@ function(toast, audioService, cleepService) {
         /**
          * Build unique device options from playback + capture lists
          */
-        self._collectDevices = function(configDevices) {
+        self._collectDevices = function (configDevices) {
             const byLabel = {};
             const lists = [
                 ...(configDevices.playback || []),

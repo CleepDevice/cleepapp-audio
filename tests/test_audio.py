@@ -8,7 +8,7 @@ from cleep.exception import (
     InvalidParameter,
     MissingParameter,
 )
-from cleep.libs.tests import lib, session
+from cleep.libs.tests import session
 from cleep.libs.tests.common import get_log_level
 
 from backend.audio import Audio

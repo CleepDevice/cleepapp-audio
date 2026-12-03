@@ -21,6 +21,7 @@
 - USB driver: broader USB/UAC card detection and more resilient volume control/pattern selection
 - Add black/isort pre-commit hooks (same setup as cleepapp-system)
 - Raise backend unit-test coverage to 100% (`_configure` paths, USB volume pattern/device infos, resource handlers)
+- Add `.codacy.yml` to ignore Sphinx/docs, changelog markdownlint, and AngularJS prettier noise
 
 ## [2.2.0] - 2024-09-30
 

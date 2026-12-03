@@ -1,6 +1,5 @@
 import logging
 import os
-import time
 import unittest
 from unittest.mock import MagicMock, Mock, patch
 
@@ -58,41 +57,72 @@ class TestAudio(unittest.TestCase):
         )
 
         self.assertFalse(drivers_mock.get_drivers.called)
+        self.assertFalse(drivers_mock.get_driver.called)
 
-    def test_init_configured_driver_not_available(self):
+    @patch("backend.audio.Tools")
+    def test_configure_fallback_driver_not_installed(self, mock_tools):
+        mock_tools.raspberry_pi_infos.return_value = {"audio": True}
         default_driver = Mock()
+        default_driver.name = "Raspberry pi soundcard"
         default_driver.is_installed.return_value = False
         drivers_mock = Mock()
+        # auto-select bcm2835 → missing, then fallback lookup → not installed
         drivers_mock.get_driver.side_effect = [None, default_driver]
-        self.init_session(
-            bootstrap={
-                "drivers": drivers_mock,
-            }
-        )
+        self.init_session(bootstrap={"drivers": drivers_mock})
 
-    def test_init_driver_disabled(self):
-        default_driver = Mock()
-        default_driver.is_installed.return_value = True
-        default_driver.is_enabled.return_value = False
-        default_driver.enable.return_value = False
+        self.assertEqual(drivers_mock.get_driver.call_count, 2)
+        default_driver.is_installed.assert_called()
+        default_driver.enable.assert_not_called()
+
+    @patch("backend.audio.Tools")
+    def test_configure_enable_driver(self, mock_tools):
+        mock_tools.raspberry_pi_infos.return_value = {"audio": True}
+        driver = Mock()
+        driver.name = "Raspberry pi soundcard"
+        driver.is_installed.return_value = True
+        driver.is_enabled.return_value = False
+        driver.enable.return_value = True
         drivers_mock = Mock()
-        drivers_mock.get_driver.side_effect = [None, default_driver]
-        self.init_session(
-            bootstrap={
-                "drivers": drivers_mock,
-            }
-        )
+        drivers_mock.get_driver.return_value = driver
+        self.init_session(bootstrap={"drivers": drivers_mock})
 
-    def test_init_no_driver_available(self):
-        default_driver = Mock()
-        default_driver.is_installed.return_value = True
+        driver.enable.assert_called()
+
+    @patch("backend.audio.Tools")
+    def test_configure_enable_driver_failed(self, mock_tools):
+        mock_tools.raspberry_pi_infos.return_value = {"audio": True}
+        driver = Mock()
+        driver.name = "Raspberry pi soundcard"
+        driver.is_installed.return_value = True
+        driver.is_enabled.return_value = False
+        driver.enable.return_value = False
+        drivers_mock = Mock()
+        drivers_mock.get_driver.return_value = driver
+        self.init_session(bootstrap={"drivers": drivers_mock})
+
+        driver.enable.assert_called()
+
+    @patch("backend.audio.Tools")
+    def test_configure_driver_already_enabled(self, mock_tools):
+        mock_tools.raspberry_pi_infos.return_value = {"audio": True}
+        driver = Mock()
+        driver.name = "Raspberry pi soundcard"
+        driver.is_installed.return_value = True
+        driver.is_enabled.return_value = True
+        drivers_mock = Mock()
+        drivers_mock.get_driver.return_value = driver
+        self.init_session(bootstrap={"drivers": drivers_mock})
+
+        driver.enable.assert_not_called()
+
+    @patch("backend.audio.Tools")
+    def test_configure_no_driver_after_fallback(self, mock_tools):
+        mock_tools.raspberry_pi_infos.return_value = {"audio": True}
         drivers_mock = Mock()
         drivers_mock.get_driver.return_value = None
-        self.init_session(
-            bootstrap={
-                "drivers": drivers_mock,
-            }
-        )
+        self.init_session(bootstrap={"drivers": drivers_mock})
+
+        self.assertGreaterEqual(drivers_mock.get_driver.call_count, 2)
 
     def test_get_module_config(self):
         # App CI is non-privileged (no /dev/snd). Mock drivers instead of relying
@@ -467,36 +497,80 @@ class TestAudio(unittest.TestCase):
     @patch("backend.audio.Alsa")
     def test_test_playing(self, mock_alsa):
         self.init_session()
+        self.module._need_resource = Mock()
+
         self.module.test_playing()
 
-        time.sleep(1.0)
-        self.assertTrue(mock_alsa.return_value.play_sound.called)
+        self.module._need_resource.assert_called_with("audio.playback")
 
     @patch("backend.audio.Alsa")
-    def test_test_playing_failed(self, mock_alsa):
+    def test_resource_acquired_playback(self, mock_alsa):
+        mock_alsa.return_value.play_sound.return_value = True
+        self.init_session()
+        self.module._release_resource = Mock()
+
+        self.module._resource_acquired("audio.playback")
+
+        mock_alsa.return_value.play_sound.assert_called()
+        self.module._release_resource.assert_called_with("audio.playback")
+
+    @patch("backend.audio.Alsa")
+    def test_resource_acquired_playback_failed(self, mock_alsa):
         mock_alsa.return_value.play_sound.return_value = False
         self.init_session()
-        self.module.test_playing()
 
-        time.sleep(1.0)
-        self.assertTrue(mock_alsa.return_value.play_sound.called)
+        with self.assertRaises(CommandError) as cm:
+            self.module._resource_acquired("audio.playback")
+        self.assertEqual(str(cm.exception), "Unable to play test sound: internal error")
 
     @patch("backend.audio.Alsa")
     def test_test_recording(self, mock_alsa):
         self.init_session()
+        self.module._need_resource = Mock()
+
         self.module.test_recording()
 
-        self.assertTrue(mock_alsa.return_value.record_sound.called)
+        self.module._need_resource.assert_called_with("audio.capture")
 
     @patch("backend.audio.Alsa")
-    def test_test_recording_failed(self, mock_alsa):
+    @patch("backend.audio.os.remove")
+    def test_resource_acquired_capture(self, mock_remove, mock_alsa):
+        mock_alsa.return_value.record_sound.return_value = "/tmp/rec.wav"
+        mock_alsa.return_value.play_sound.return_value = True
+        self.init_session()
+        self.module._release_resource = Mock()
+
+        self.module._resource_acquired("audio.capture")
+
+        mock_alsa.return_value.record_sound.assert_called()
+        mock_alsa.return_value.play_sound.assert_called_with("/tmp/rec.wav", timeout=6.0)
+        self.module._release_resource.assert_called_with("audio.capture")
+        mock_remove.assert_called_with("/tmp/rec.wav")
+
+    @patch("backend.audio.Alsa")
+    def test_resource_acquired_capture_play_failed(self, mock_alsa):
+        mock_alsa.return_value.record_sound.return_value = "/tmp/rec.wav"
         mock_alsa.return_value.play_sound.return_value = False
         self.init_session()
-        self.module.test_recording()
 
-        self.assertTrue(mock_alsa.return_value.record_sound.called)
+        with self.assertRaises(CommandError) as cm:
+            self.module._resource_acquired("audio.capture")
+        self.assertEqual(str(cm.exception), "Unable to play recorded sound: internal error")
 
-    def test_resource_acquired(self):
+    @patch("backend.audio.Alsa")
+    @patch("backend.audio.os.remove", side_effect=OSError("busy"))
+    @patch("backend.audio.time.sleep")
+    def test_resource_acquired_capture_cleanup_failed(self, mock_sleep, mock_remove, mock_alsa):
+        mock_alsa.return_value.record_sound.return_value = "/tmp/rec.wav"
+        mock_alsa.return_value.play_sound.return_value = True
+        self.init_session()
+        self.module._release_resource = Mock()
+
+        self.module._resource_acquired("audio.capture")
+
+        mock_remove.assert_called_with("/tmp/rec.wav")
+
+    def test_resource_acquired_unknown(self):
         self.init_session()
         self.module._resource_acquired("dummy.resource")
 

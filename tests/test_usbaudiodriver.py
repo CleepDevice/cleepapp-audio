@@ -325,6 +325,34 @@ class TestUsbAudioDriver(unittest.TestCase):
         self.assertEqual(pattern, UsbAudioDriver.VOLUME_PATTERNS[1])
         self.assertEqual(self.driver._volume_pattern, pattern)
 
+    def test_resolve_volume_pattern_no_control(self):
+        self.init_session()
+        self.driver.volume_control = None
+
+        self.assertIsNone(self.driver._resolve_volume_pattern())
+
+    def test_resolve_volume_pattern_fallback_first(self):
+        self.init_session()
+        self.driver.alsa = Mock()
+        self.driver.volume_control = "PCM"
+        self.driver.alsa.get_volume.return_value = None
+
+        pattern = self.driver._resolve_volume_pattern()
+
+        self.assertEqual(pattern, UsbAudioDriver.VOLUME_PATTERNS[0])
+        self.assertEqual(self.driver._volume_pattern, pattern)
+
+    @patch("backend.usbaudiodriver.AudioDriver.get_device_infos", return_value={"playback": True, "capture": False})
+    def test_get_device_infos_refreshes_card(self, mock_parent_infos):
+        self.init_session()
+        self.driver.refresh_card_name = Mock(return_value="UACDemoV10")
+
+        result = self.driver.get_device_infos()
+
+        self.driver.refresh_card_name.assert_called()
+        mock_parent_infos.assert_called()
+        self.assertEqual(result, {"playback": True, "capture": False})
+
     def test_set_volumes(self):
         self.init_session()
         self.driver.alsa = Mock()

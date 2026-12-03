@@ -4,13 +4,7 @@ import time
 import unittest
 from unittest.mock import MagicMock, Mock, patch
 
-from cleep.exception import (
-    CommandError,
-    InvalidParameter,
-    MissingParameter,
-    Unauthorized,
-)
-from cleep.libs.tests import lib, session
+from cleep.libs.tests import lib
 from cleep.libs.tests.common import get_log_level
 
 from backend.bcm2835audiodriver import Bcm2835AudioDriver

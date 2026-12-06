@@ -23,7 +23,7 @@ class Audio(CleepResources):
 
     MODULE_NAME = "audio"
     MODULE_AUTHOR = "Cleep"
-    MODULE_VERSION = "2.3.0"
+    MODULE_VERSION = "3.0.0"
     MODULE_CATEGORY = "APPLICATION"
     MODULE_DEPS = []
     MODULE_DESCRIPTION = "Configure audio on your device"

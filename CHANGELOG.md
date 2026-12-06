@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [3.0.0] - 2026-12-06
 
 ### Fixed
 - Repair unit test after security hardening
